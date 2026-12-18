@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a73e8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Navi" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <title>Navi – navigering med öppen kartdata</title>
+  <link rel="stylesheet" href="vendor/maplibre-gl/maplibre-gl.css" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body class="loading">
+  <div id="map" aria-label="Karta"></div>
+
+  <!-- Överst till vänster: sök eller körinstruktion -->
+  <div id="topLeft">
+    <section id="search" class="card">
+      <div class="search-row">
+        <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M16.5 16.5 21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <input id="q" type="search" placeholder="Sök adress eller plats i Sverige" autocomplete="off" enterkeyhint="search" />
+        <button id="qClear" class="icon-btn" hidden aria-label="Rensa sökning">✕</button>
+      </div>
+      <div id="chips" class="chips">
+        <button data-poi="fuel">⛽ Bensin</button>
+        <button data-poi="charging">🔌 Laddning</button>
+        <button data-poi="parking">🅿️ Parkering</button>
+        <button data-poi="food">🍴 Mat</button>
+      </div>
+      <div id="results" class="results" hidden></div>
+    </section>
+
+    <section id="banner" class="card banner" hidden>
+      <div id="bIcon" class="b-icon"></div>
+      <div class="b-text">
+        <div id="bDist" class="b-dist">–</div>
+        <div id="bStreet" class="b-street"></div>
+        <div id="bSub" class="b-sub"></div>
+      </div>
+    </section>
+    <div id="then" class="card then" hidden><span>Sedan</span><span id="thenIcon" class="then-icon"></span><b id="thenDist"></b></div>
+  </div>
+
+  <!-- Överst till höger: positionskälla + simulator -->
+  <div id="topRight">
+    <div id="gpsChip" class="chip" title="Positionskälla">● SIMULERING</div>
+    <section id="sim" class="card sim">
+      <header>
+        <b>Testläge</b><span class="badge">SIMULATOR</span>
+        <button id="simCollapse" class="icon-btn" aria-label="Fäll ihop">–</button>
+      </header>
+      <div id="simBody">
+        <div class="seg" id="srcSeg" role="group" aria-label="Positionskälla">
+          <button data-src="sim">Simulering</button>
+          <button data-src="gps">Min GPS</button>
+          <button data-src="serial" id="srcSerial" hidden>USB-GPS</button>
+        </div>
+        <div class="sim-only">
+          <button id="demoBtn" class="btn primary wide">▶ Starta demoresa<br /><small>Stockholm → Uppsala</small></button>
+          <div class="row">
+            <button id="simPlay" class="btn">⏸ Pausa</button>
+            <div class="seg small" id="warpSeg" role="group" aria-label="Tidsacceleration">
+              <button data-warp="1" class="on">1×</button><button data-warp="2">2×</button><button data-warp="4">4×</button><button data-warp="8">8×</button>
+            </div>
+          </div>
+          <label class="slider">Fart relativt gräns <output id="biasOut">±0</output>
+            <input id="biasRange" type="range" min="-30" max="50" step="5" value="0" />
+          </label>
+          <label class="chk"><input id="simNoise" type="checkbox" /> GPS-brus (testa positionsjämning)</label>
+          <label class="chk"><input id="simTestCams" type="checkbox" checked /> Lägg till testkameror på rutten</label>
+          <button id="simDetour" class="btn wide">↪ Kör fel väg (testa omräkning)</button>
+          <p class="hint">Högerklicka (eller håll nedtryckt) på kartan för att välja startplats eller destination.</p>
+        </div>
+        <p class="hint gps-only">Appen använder enhetens GPS/platstjänst (första gången frågar den om tillstånd att använda din plats). <b>USB-GPS</b> läser en extern GPS-mottagare direkt via serieport.</p>
+      </div>
+    </section>
+  </div>
+
+  <!-- Nederst till vänster: hastighet, gräns, kameravarning -->
+  <div id="bottomLeft">
+    <div id="camAlert" class="card cam-alert" hidden>
+      <div id="camIcon" class="cam-icon"></div>
+      <div class="cam-text"><b id="camTitle">Fartkamera</b><span id="camSub"></span></div>
+      <div id="camDist" class="cam-dist"></div>
+    </div>
+    <div id="speedo" class="card speedo">
+      <div class="spd"><span id="spd">0</span><small>km/h</small></div>
+      <div id="limit" class="limit-sign none" title="Hastighetsgräns"><span>–</span></div>
+    </div>
+  </div>
+
+  <!-- Nederst i mitten: ruttförslag / färdinformation -->
+  <div id="bottomCenter">
+    <section id="routeCard" class="card route-card" hidden>
+      <div id="rcTitle" class="rc-title"></div>
+      <div id="rcList" class="rc-list"></div>
+      <div class="rc-actions">
+        <button id="rcCancel" class="btn">Avbryt</button>
+        <button id="rcStart" class="btn primary">Starta</button>
+      </div>
+    </section>
+    <section id="trip" class="card trip" hidden>
+      <div><b id="tEta">–</b><small>ankomst</small></div>
+      <div><b id="tTime">–</b><small>kvar</small></div>
+      <div><b id="tDist">–</b><small>kvar</small></div>
+      <button id="tEnd" class="btn danger">Avsluta</button>
+    </section>
+  </div>
+
+  <!-- Kontroller till höger -->
+  <div id="controls">
+    <button id="bRecenter" class="fab" title="Följ min position" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <button id="bTilt" class="fab" title="Växla 2D/3D">3D</button>
+    <button id="bZoomIn" class="fab" title="Zooma in">+</button>
+    <button id="bZoomOut" class="fab" title="Zooma ut">−</button>
+    <button id="bTheme" class="fab" title="Dag/natt">◐</button>
+    <button id="bVoice" class="fab" title="Röst på/av">🔊</button>
+    <button id="bSettings" class="fab" title="Inställningar">⚙</button>
+  </div>
+
+  <div id="ctx" class="ctx card" hidden></div>
+  <div id="toast" class="toast" hidden></div>
+
+  <dialog id="settings">
+    <form method="dialog">
+      <h2>Inställningar</h2>
+      <fieldset>
+        <legend>Röst & varningar</legend>
+        <label class="chk"><input type="checkbox" id="sVoice" /> Röstguidning (svenska)</label>
+        <label class="slider">Volym <input type="range" id="sVolume" min="0.2" max="1" step="0.1" /></label>
+        <label class="chk"><input type="checkbox" id="sCamera" /> Varna för fartkameror</label>
+        <label class="chk"><input type="checkbox" id="sCrossing" /> Varna för järnvägsövergångar</label>
+        <label class="sel">Varna när jag kör över gränsen med
+          <select id="sTol"><option value="0">0 km/h</option><option value="3">3 km/h</option><option value="5">5 km/h</option><option value="10">10 km/h</option></select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>USB-GPS (extern mottagare)</legend>
+        <label class="sel">Hastighet (baud)
+          <select id="sBaud"><option value="4800">4800</option><option value="9600">9600</option><option value="19200">19200</option><option value="38400">38400</option><option value="115200">115200</option></select>
+        </label>
+      </fieldset>
+      <fieldset>
+        <legend>Rutt</legend>
+        <label class="chk"><input type="checkbox" id="sHighways" /> Undvik motorväg</label>
+        <label class="chk"><input type="checkbox" id="sTolls" /> Undvik vägtullar</label>
+        <label class="chk"><input type="checkbox" id="sFerries" /> Undvik färjor</label>
+      </fieldset>
+      <fieldset>
+        <legend>Karta</legend>
+        <label class="sel">Tema
+          <select id="sTheme"><option value="auto">Automatiskt (solen)</option><option value="day">Dag</option><option value="night">Natt</option></select>
+        </label>
+        <label class="chk"><input type="checkbox" id="sTilt" /> 3D-vy vid navigering</label>
+        <label class="chk"><input type="checkbox" id="sNorth" /> Norr uppåt (i stället för körriktning)</label>
+        <label class="chk"><input type="checkbox" id="sRefollow" /> Gå tillbaka till min position automatiskt</label>
+      </fieldset>
+      <p class="hint">Kartdata © OpenStreetMap-bidragsgivare, kartor via OpenFreeMap, rutter via Valhalla, sökning via Nominatim, fartkameror via Overpass/OSM.</p>
+      <div class="rc-actions"><button class="btn primary" value="close">Klar</button></div>
+    </form>
+  </dialog>
+
+  <script src="vendor/maplibre-gl/maplibre-gl.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
